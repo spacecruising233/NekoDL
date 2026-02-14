@@ -1,0 +1,5 @@
+tkinter
+Pillow>=10.0.0
+requests>=2.25.0
+nekosbest>=1.1.0
+sv-ttk>=2.0.0
