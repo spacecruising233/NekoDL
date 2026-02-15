@@ -27,7 +27,8 @@ class NekosBestGUI:
         # 图片引用，防止垃圾回收
         self.current_photo = None
         
-        # 事件循环引用
+        # 异步任务状态管理
+        self.is_loading = False
         self.loop = asyncio.new_event_loop()
         
         # UI状态
@@ -427,6 +428,13 @@ class NekosBestGUI:
     
     def get_image(self):
         """获取图片的入口方法"""
+        # 如果正在加载，忽略重复点击
+        if self.is_loading:
+            return
+            
+        # 设置加载状态
+        self.is_loading = True
+        
         # 禁用按钮，防止重复点击
         self.refresh_button.config(state=tk.DISABLED)
         
@@ -438,11 +446,21 @@ class NekosBestGUI:
         if category == "random":
             category = random.choice(CATEGORIES)
         
-        # 在后台异步获取图片
-        self.loop.create_task(self._fetch_image(category))
+        # 使用线程池执行异步任务，避免阻塞UI
+        import threading
+        thread = threading.Thread(target=self._run_async_task, args=(category,))
+        thread.daemon = True
+        thread.start()
     
     def get_random_image(self):
         """获取随机类别图片"""
+        # 如果正在加载，忽略重复点击
+        if self.is_loading:
+            return
+            
+        # 设置加载状态
+        self.is_loading = True
+        
         # 禁用按钮，防止重复点击
         self.refresh_button.config(state=tk.DISABLED)
         
@@ -452,8 +470,11 @@ class NekosBestGUI:
         # 获取随机类别
         category = random.choice(CATEGORIES)
         
-        # 在后台异步获取图片
-        self.loop.create_task(self._fetch_image(category))
+        # 使用线程池执行异步任务，避免阻塞UI
+        import threading
+        thread = threading.Thread(target=self._run_async_task, args=(category,))
+        thread.daemon = True
+        thread.start()
     
     def show_loading(self):
         """显示加载状态"""
@@ -474,6 +495,15 @@ class NekosBestGUI:
         # 显示图片标签 - 使用居中布局
         self.image_label.place(relx=0.5, rely=0.5, anchor="center")
     
+    def _run_async_task(self, category):
+        """在线程中运行异步任务"""
+        # 在线程中运行异步任务
+        asyncio.set_event_loop(self.loop)
+        try:
+            self.loop.run_until_complete(self._fetch_image(category))
+        except Exception as e:
+            self.root.after(0, messagebox.showerror, "Error", f"Failed to run async task: {str(e)}")
+    
     async def _fetch_image(self, category):
         """异步获取图片的内部方法"""
         try:
@@ -482,7 +512,7 @@ class NekosBestGUI:
             
             # 下载图片
             response = requests.get(result.url, timeout=10)
-            response.raise_for_status()  # 检查HTTP错误
+            
             image_data = BytesIO(response.content)
             
             # 打开并调整图片大小
@@ -502,6 +532,8 @@ class NekosBestGUI:
         except Exception as e:
             self.root.after(0, messagebox.showerror, "Error", f"Failed to get image: {str(e)}")
         finally:
+            # 重置加载状态
+            self.is_loading = False
             # 重新启用按钮
             self.root.after(0, self.refresh_button.config, {'state': tk.NORMAL})
             # 隐藏加载状态
@@ -800,16 +832,7 @@ class NekosBestGUI:
         if self.original_image:
             self.immediate_resize()
 
-def run_async_tasks():
-    """运行异步任务"""
-    try:
-        # 运行所有待处理的异步任务
-        app.loop.run_until_complete(asyncio.sleep(0.1))
-    except Exception:
-        pass
-
-    # 继续调度
-    root.after(100, run_async_tasks)
+# 移除全局异步任务调度函数，使用线程池替代
 
 
 if __name__ == "__main__":
@@ -837,11 +860,7 @@ if __name__ == "__main__":
     root = tk.Tk()
     app = NekosBestGUI(root)
 
-    # 设置事件循环
-    asyncio.set_event_loop(app.loop)
-
-    # 启动异步任务调度
-    root.after(100, run_async_tasks)
+    # 不再需要全局事件循环设置和异步任务调度
 
     # 启动主循环
     try:
