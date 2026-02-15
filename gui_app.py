@@ -31,6 +31,9 @@ class NekosBestGUI:
         self.is_loading = False
         self.loop = asyncio.new_event_loop()
         
+        # 用于取消任务的future对象
+        self.current_task = None
+        
         # UI状态
         self.ui_visible = True
         
@@ -446,11 +449,11 @@ class NekosBestGUI:
         if category == "random":
             category = random.choice(CATEGORIES)
         
-        # 使用线程池执行异步任务，避免阻塞UI
-        import threading
-        thread = threading.Thread(target=self._run_async_task, args=(category,))
-        thread.daemon = True
-        thread.start()
+        # 使用线程执行异步任务，避免阻塞UI
+        import concurrent.futures
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        self.current_task = executor.submit(self._run_async_task, category)
+        executor.shutdown(wait=False)
     
     def get_random_image(self):
         """获取随机类别图片"""
@@ -470,11 +473,11 @@ class NekosBestGUI:
         # 获取随机类别
         category = random.choice(CATEGORIES)
         
-        # 使用线程池执行异步任务，避免阻塞UI
-        import threading
-        thread = threading.Thread(target=self._run_async_task, args=(category,))
-        thread.daemon = True
-        thread.start()
+        # 使用线程执行异步任务，避免阻塞UI
+        import concurrent.futures
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        self.current_task = executor.submit(self._run_async_task, category)
+        executor.shutdown(wait=False)
     
     def show_loading(self):
         """显示加载状态"""
@@ -498,10 +501,16 @@ class NekosBestGUI:
     def _run_async_task(self, category):
         """在线程中运行异步任务"""
         # 在线程中运行异步任务
-        asyncio.set_event_loop(self.loop)
         try:
-            self.loop.run_until_complete(self._fetch_image(category))
+            # 创建新的事件循环
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            try:
+                loop.run_until_complete(self._fetch_image(category))
+            finally:
+                loop.close()
         except Exception as e:
+            # 错误处理要在UI线程中进行
             self.root.after(0, messagebox.showerror, "Error", f"Failed to run async task: {str(e)}")
     
     async def _fetch_image(self, category):
@@ -805,63 +814,77 @@ class NekosBestGUI:
     
     def update_ui_scaling(self):
         """更新UI缩放"""
-        # 调整控制面板宽度
-        self.control_frame.configure(width=int(250 * self.ui_scaling))
+        # 计算缩放后的字体大小
+        font_size = self._get_scaled_font_size()
         
-        # 更新样式以缩放UI元素
-        style = ttk.Style()
+        # 更新控制面板宽度
+        self._update_control_panel_scaling()
         
-        # 根据缩放级别计算字体大小
-        base_font_size = 9
-        scaled_font_size = max(8, int(base_font_size * self.ui_scaling))
+        # 更新所有UI元素的样式
+        self._update_widget_styles(font_size)
         
-        # 配置缩放后的样式
-        style.configure('TButton', font=('Arial', scaled_font_size))
-        style.configure('TLabel', font=('Arial', scaled_font_size))
-        style.configure('Link.TLabel', font=('Arial', scaled_font_size))
-        style.configure('TCombobox', font=('Arial', scaled_font_size))
-        
-        # 更新Source链接的字体大小
-        if hasattr(self, 'image_info_fields') and 'Source' in self.image_info_fields:
-            self.image_info_fields["Source"].config(font=('Arial', scaled_font_size))
+        # 更新特殊组件
+        self._update_special_components(font_size)
         
         # 刷新UI
         self.root.update_idletasks()
         
+        # 重新调整图片大小
+        self._update_image_scaling()
+    
+    def _get_scaled_font_size(self):
+        """计算缩放后的字体大小"""
+        base_font_size = 9
+        return max(8, int(base_font_size * self.ui_scaling))
+    
+    def _update_control_panel_scaling(self):
+        """更新控制面板的缩放"""
+        self.control_frame.configure(width=int(250 * self.ui_scaling))
+    
+    def _update_widget_styles(self, font_size):
+        """更新通用UI组件的样式"""
+        style = ttk.Style()
+        style.configure('TButton', font=('Arial', font_size))
+        style.configure('TLabel', font=('Arial', font_size))
+        style.configure('Link.TLabel', font=('Arial', font_size))
+        style.configure('TCombobox', font=('Arial', font_size))
+    
+    def _update_special_components(self, font_size):
+        """更新特殊组件的样式"""
+        # 更新Source链接的字体大小
+        if hasattr(self, 'image_info_fields') and 'Source' in self.image_info_fields:
+            self.image_info_fields["Source"].config(font=('', font_size))
+    
+    def _update_image_scaling(self):
+        """更新图片缩放"""
         # 如果图片已加载，重新调整图片大小
         if self.original_image:
             self.immediate_resize()
 
-# 移除全局异步任务调度函数，使用线程池替代
 
 
 if __name__ == "__main__":
-    # 检查是否安装了PIL库
+    # 检查并安装必要的库
     try:
         from PIL import Image, ImageTk
     except ImportError:
         import subprocess
         import sys
-
         subprocess.check_call([sys.executable, "-m", "pip", "install", "Pillow"])
         from PIL import Image, ImageTk
 
-    # 检查是否安装了requests库
     try:
         import requests
     except ImportError:
         import subprocess
         import sys
-
         subprocess.check_call([sys.executable, "-m", "pip", "install", "requests"])
         import requests
 
     # 运行应用
     root = tk.Tk()
     app = NekosBestGUI(root)
-
-    # 不再需要全局事件循环设置和异步任务调度
-
+    
     # 启动主循环
     try:
         root.mainloop()
