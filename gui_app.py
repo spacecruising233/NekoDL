@@ -89,6 +89,8 @@ class NekosBestGUI:
             # 配置深色主题样式
             style.configure('TFrame', background='#2d2d2d')
             style.configure('TLabel', background='#2d2d2d', foreground='#ffffff')
+            # 配置链接标签样式（蓝色下划线）
+            style.configure('Link.TLabel', background='#2d2d2d', foreground='#0078d4')
             style.configure('TButton', 
                            background='#4a4a4a', 
                            foreground='#ffffff', 
@@ -134,9 +136,9 @@ class NekosBestGUI:
         self.main_frame.columnconfigure(1, weight=0)
         self.main_frame.rowconfigure(0, weight=1)
         
-        # 图片标签
+        # 图片标签 - 使用place布局实现居中显示
         self.image_label = ttk.Label(self.image_frame)
-        self.image_label.pack(fill=tk.BOTH, expand=True)
+        # 初始时使用pack布局，后续在显示图片时切换到居中布局
         
         # 加载指示器
         self.loading_label = ttk.Label(self.image_frame, text="Loading...", font=("Arial", 16))
@@ -236,10 +238,13 @@ class NekosBestGUI:
         
         # 创建可选信息字段变量
         self.image_info_fields = {
-            "Author": ttk.Label(self.image_info_frame, text="Author: ", wraplength=220, justify=tk.LEFT),
-            "Source": ttk.Label(self.image_info_frame, text="Source: ", wraplength=220, justify=tk.LEFT, cursor="hand2"),
-            "Anime": ttk.Label(self.image_info_frame, text="Anime: ", wraplength=220, justify=tk.LEFT)
+            "Author": ttk.Label(self.image_info_frame, text="Author: ", wraplength=200, justify=tk.LEFT),
+            "Source": ttk.Label(self.image_info_frame, text="Source: ", wraplength=200, justify=tk.LEFT, cursor="hand2", foreground="#0078d4"),
+            "Anime": ttk.Label(self.image_info_frame, text="Anime: ", wraplength=200, justify=tk.LEFT)
         }
+        
+        # 设置Image Info框架的网格权重，使其可以自适应
+        self.image_info_frame.columnconfigure(0, weight=1)
         
         # 初始隐藏所有可选字段
         for label in self.image_info_fields.values():
@@ -247,6 +252,10 @@ class NekosBestGUI:
         
         # 绑定Source标签的点击事件
         self.image_info_fields["Source"].bind("<Button-1>", self.open_source_url)
+        
+        # 为Source标签添加鼠标悬停效果
+        self.image_info_fields["Source"].bind("<Enter>", self.on_link_hover)
+        self.image_info_fields["Source"].bind("<Leave>", self.on_link_leave)
         
         # 创建附加信息区域（默认隐藏）
         self.additional_info_label = ttk.Label(self.control_frame, text="Additional Info:", font=("Arial", 12, "bold"))
@@ -269,6 +278,36 @@ class NekosBestGUI:
         
         # 默认隐藏附加信息
         self.update_additional_info_visibility()
+    
+    def on_link_hover(self, event):
+        """鼠标悬停在链接上时的效果"""
+        # 添加下划线效果，保持当前字体大小
+        current_font = event.widget.cget("font")
+        if isinstance(current_font, str):
+            # 如果是字符串格式的字体，添加下划线
+            event.widget.config(font=(current_font, "underline"))
+        else:
+            # 如果是元组格式，保持字体大小添加下划线
+            font_family = "Arial"
+            font_size = 9  # 默认大小
+            if hasattr(self, 'ui_scaling'):
+                font_size = max(8, int(9 * self.ui_scaling))
+            event.widget.config(font=(font_family, font_size, "underline"))
+    
+    def on_link_leave(self, event):
+        """鼠标离开链接时的效果"""
+        # 移除下划线效果，恢复当前字体大小
+        current_font = event.widget.cget("font")
+        if isinstance(current_font, str):
+            # 如果是字符串格式的字体，移除下划线
+            event.widget.config(font=current_font.replace(" underline", ""))
+        else:
+            # 如果是元组格式，恢复字体大小
+            font_family = "Arial"
+            font_size = 9  # 默认大小
+            if hasattr(self, 'ui_scaling'):
+                font_size = max(8, int(9 * self.ui_scaling))
+            event.widget.config(font=(font_family, font_size))
     
     def open_source_url(self, event):
         """打开Source URL"""
@@ -370,7 +409,10 @@ class NekosBestGUI:
             
             # 更新可选字段 - Source
             if result.source_url:
-                self.image_info_fields["Source"].config(text=f"Source: {result.source_url}")
+                self.image_info_fields["Source"].config(
+                    text=f"Source: {result.source_url}",
+                    foreground="#0078d4"  # 确保保持蓝色
+                )
                 self.image_info_fields["Source"].grid(row=row, column=0, sticky="w", pady=2)
                 row += 1
             else:
@@ -416,21 +458,21 @@ class NekosBestGUI:
     def show_loading(self):
         """显示加载状态"""
         # 隐藏图片标签
-        self.image_label.pack_forget()
+        self.image_label.place_forget()
         
-        # 显示加载标签
-        self.loading_label.pack(fill=tk.BOTH, expand=True)
+        # 显示加载标签 - 使用居中布局
+        self.loading_label.place(relx=0.5, rely=0.5, anchor="center")
         
         # 清空信息
         self.clear_info()
     
     def hide_loading(self):
         """隐藏加载状态"""
-        # 隐藏加载标签
-        self.loading_label.pack_forget()
+        # 隐藏加载标签 - 使用place_forget()正确移除
+        self.loading_label.place_forget()
         
-        # 显示图片标签
-        self.image_label.pack(fill=tk.BOTH, expand=True)
+        # 显示图片标签 - 使用居中布局
+        self.image_label.place(relx=0.5, rely=0.5, anchor="center")
     
     async def _fetch_image(self, category):
         """异步获取图片的内部方法"""
@@ -576,7 +618,24 @@ class NekosBestGUI:
         if event.widget == self.root:
             # 更新窗口尺寸记录，触发重新缩放
             self.last_window_size = (0, 0)
+            # 动态调整Image Info的wraplength
+            self.adjust_image_info_wraplength()
         # 其他事件只记录尺寸，缩放由监控器处理
+    
+    def adjust_image_info_wraplength(self):
+        """动态调整Image Info字段的wraplength以适应窗口大小"""
+        if hasattr(self, 'image_info_frame'):
+            # 获取Image Info框架的当前宽度
+            frame_width = self.image_info_frame.winfo_width()
+            
+            # 如果框架宽度大于0（已显示），则动态调整wraplength
+            if frame_width > 0:
+                # 设置wraplength为框架宽度减去边距
+                wraplength = max(frame_width - 20, 100)  # 最小100像素
+                
+                # 更新所有Image Info字段的wraplength
+                for label in self.image_info_fields.values():
+                    label.config(wraplength=wraplength)
     
     def delayed_gif_resize(self):
         """延迟GIF缩放"""
@@ -607,6 +666,9 @@ class NekosBestGUI:
         self.image_label.config(image=photo)
         # 保存引用，防止垃圾回收
         self.current_photo = photo
+        
+        # 确保图片标签使用居中布局
+        self.image_label.place(relx=0.5, rely=0.5, anchor="center")
     
     def toggle_ui(self):
         """显示/隐藏UI控件"""
@@ -724,7 +786,12 @@ class NekosBestGUI:
         # 配置缩放后的样式
         style.configure('TButton', font=('Arial', scaled_font_size))
         style.configure('TLabel', font=('Arial', scaled_font_size))
+        style.configure('Link.TLabel', font=('Arial', scaled_font_size))
         style.configure('TCombobox', font=('Arial', scaled_font_size))
+        
+        # 更新Source链接的字体大小
+        if hasattr(self, 'image_info_fields') and 'Source' in self.image_info_fields:
+            self.image_info_fields["Source"].config(font=('Arial', scaled_font_size))
         
         # 刷新UI
         self.root.update_idletasks()
@@ -782,16 +849,3 @@ if __name__ == "__main__":
     finally:
         # 关闭事件循环
         app.loop.close()
-
-# Exception in Tkinter callback
-# Traceback (most recent call last):
-#   File "/usr/lib64/python3.14/tkinter/__init__.py", line 2088, in __call__
-#     return self.func(*args)
-#            ~~~~~~~~~^^^^^^^
-#   File "/home/spaceman233/PycharmProjects/NekoDownloader/gui_app.py", line 544, in toggle_additional_info
-#     self.update_additional_info_visibility()
-#     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
-#   File "/home/spaceman233/PycharmProjects/NekoDownloader/gui_app.py", line 550, in update_additional_info_visibility
-#     self.additional_info_label.pack(anchor="w", padx=10, pady=(10, 5))
-#     ^^^^^^^^^^^^^^^^^^^^^^^^^^
-# AttributeError: 'NekosBestGUI' object has no attribute 'additional_info_label'. Did you mean: 'additional_info_visible'?

@@ -1,10 +1,10 @@
 # NekoDL v0.1alpha
 
-一个基于Python的Nekos.best图片下载器和查看器，提供简洁美观的GUI界面。
+一个基于Python的nekos.best图片下载器和查看器，提供简洁美观的GUI界面。
 
 ## 功能特性
 
-- 🖼️ 浏览Nekos.best上的各种动漫图片
+- 🖼️ 浏览nekos.best上的各种动漫图片
 - 📥 一键下载图片到本地
 - 🎨 深色主题界面
 - 🔄 支持随机图片和指定类别
