@@ -7,6 +7,8 @@ import requests
 from io import BytesIO
 from nekosbest import Client
 from nekosbest.models import CATEGORIES
+from control_panel import ControlPanel
+
 
 class NekosBestGUI:
     def __init__(self, root):
@@ -171,159 +173,12 @@ class NekosBestGUI:
         # 加载指示器
         self.loading_label = ttk.Label(self.image_frame, text="Loading...", font=("Arial", 16))
         
-        # 控制面板内容
-        self.create_control_panel()
+        # 创建控制面板实例
+        self.control_panel = ControlPanel(self.control_frame, self)
     
-    def create_control_panel(self):
-        """创建控制面板"""
-        # 控制面板标题
-        title_label = ttk.Label(self.control_frame, text="NekoDL", font=("Arial", 14, "bold"))
-        title_label.pack(pady=(10, 20))
-        
-        # 类别选择
-        category_frame = ttk.Frame(self.control_frame)
-        category_frame.pack(fill=tk.X, padx=10, pady=5)
-        
-        ttk.Label(category_frame, text="Category:").pack(anchor="w")
-        self.category_var = tk.StringVar(value="random")
-        self.category_combobox = ttk.Combobox(
-            category_frame, 
-            textvariable=self.category_var, 
-            values=["random"] + list(CATEGORIES),
-            width=20
-        )
-        self.category_combobox.pack(fill=tk.X, pady=5)
-        
-        # 随机按钮
-        random_button = ttk.Button(
-            self.control_frame, 
-            text="Random Category", 
-            command=self.get_random_image,
-            width=20
-        )
-        random_button.pack(pady=5)
-        
-        # 分隔线
-        separator = ttk.Separator(self.control_frame, orient="horizontal")
-        separator.pack(fill=tk.X, padx=10, pady=10)
-        
-        # 控制按钮区域
-        control_buttons_frame = ttk.Frame(self.control_frame)
-        control_buttons_frame.pack(fill=tk.X, padx=10, pady=5)
-        
-        # Additional Info 显示/隐藏按钮
-        self.toggle_additional_info_button = ttk.Button(
-            control_buttons_frame, 
-            text="Show Additional Info", 
-            command=self.toggle_additional_info,
-            width=15
-        )
-        self.toggle_additional_info_button.pack(side=tk.LEFT, pady=5)
-        
-        # 下载按钮
-        self.download_button = ttk.Button(
-            control_buttons_frame,
-            text="Download",
-            command=self.download_current_image,
-            width=10
-        )
-        self.download_button.pack(side=tk.LEFT, padx=(5, 0), pady=5)
-        
-        # 设置按钮
-        self.settings_button = ttk.Button(
-            control_buttons_frame, 
-            text="Settings", 
-            command=self.open_settings,
-            width=8
-        )
-        self.settings_button.pack(side=tk.RIGHT, pady=5)
-        
-        # 创建可选信息区域（现在是主要的Image Info）
-        self.image_info_label = ttk.Label(self.control_frame, text="Image Info:", font=("Arial", 12, "bold"))
-        self.image_info_label.pack(anchor="w", padx=10, pady=(10, 5))
-        
-        # 创建可选信息框架
-        self.image_info_frame = ttk.Frame(self.control_frame)
-        self.image_info_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
-        
-        # 创建可选信息字段变量
-        self.image_info_fields = {
-            "Author": ttk.Label(self.image_info_frame, text="Author: ", wraplength=200, justify=tk.LEFT),
-            "Source": ttk.Label(self.image_info_frame, text="Source: ", wraplength=200, justify=tk.LEFT, cursor="hand2", foreground="#0078d4"),
-            "Anime": ttk.Label(self.image_info_frame, text="Anime: ", wraplength=200, justify=tk.LEFT)
-        }
-        
-        # 设置Image Info框架的网格权重，使其可以自适应
-        self.image_info_frame.columnconfigure(0, weight=1)
-        
-        # 初始隐藏所有可选字段
-        for label in self.image_info_fields.values():
-            label.grid_forget()
-        
-        # 绑定Source标签的点击事件
-        self.image_info_fields["Source"].bind("<Button-1>", self.open_source_url)
-        
-        # 为Source标签添加鼠标悬停效果
-        self.image_info_fields["Source"].bind("<Enter>", self.on_link_hover)
-        self.image_info_fields["Source"].bind("<Leave>", self.on_link_leave)
-        
-        # 创建附加信息区域（默认隐藏）
-        self.additional_info_label = ttk.Label(self.control_frame, text="Additional Info:", font=("Arial", 12, "bold"))
-        
-        # 创建附加信息框架
-        self.additional_info_frame = ttk.Frame(self.control_frame)
-        
-        # 创建附加信息字段变量
-        self.additional_info_fields = {
-            "Category": ttk.Label(self.additional_info_frame, text="Category: "),
-            "Format": ttk.Label(self.additional_info_frame, text="Format: ")
-        }
-        
-        # 布局附加信息字段
-        for i, (key, label) in enumerate(self.additional_info_fields.items()):
-            label.grid(row=i, column=0, sticky="w", pady=2)
-            
-        # 设置网格权重
-        self.additional_info_frame.columnconfigure(0, weight=1)
-        
-        # 默认隐藏附加信息
-        self.update_additional_info_visibility()
+
     
-    def on_link_hover(self, event):
-        """鼠标悬停在链接上时的效果"""
-        # 添加下划线效果，保持当前字体大小
-        current_font = event.widget.cget("font")
-        if isinstance(current_font, str):
-            # 如果是字符串格式的字体，添加下划线
-            event.widget.config(font=(current_font, "underline"))
-        else:
-            # 如果是元组格式，保持字体大小添加下划线
-            font_family = "Arial"
-            font_size = 9  # 默认大小
-            if hasattr(self, 'ui_scaling'):
-                font_size = max(8, int(9 * self.ui_scaling))
-            event.widget.config(font=(font_family, font_size, "underline"))
-    
-    def on_link_leave(self, event):
-        """鼠标离开链接时的效果"""
-        # 移除下划线效果，恢复当前字体大小
-        current_font = event.widget.cget("font")
-        if isinstance(current_font, str):
-            # 如果是字符串格式的字体，移除下划线
-            event.widget.config(font=current_font.replace(" underline", ""))
-        else:
-            # 如果是元组格式，恢复字体大小
-            font_family = "Arial"
-            font_size = 9  # 默认大小
-            if hasattr(self, 'ui_scaling'):
-                font_size = max(8, int(9 * self.ui_scaling))
-            event.widget.config(font=(font_family, font_size))
-    
-    def open_source_url(self, event):
-        """打开Source URL"""
-        if hasattr(self, 'current_source_url') and self.current_source_url:
-            import webbrowser
-            webbrowser.open(self.current_source_url)
+
     
     def download_current_image(self):
         """下载当前显示的图片到本地"""
@@ -379,61 +234,15 @@ class NekosBestGUI:
     
     def clear_info(self):
         """清空信息"""
-        # 清空所有附加信息字段
-        if hasattr(self, 'additional_info_fields'):
-            for key, label in self.additional_info_fields.items():
-                label.config(text=f"{key}: ")
-                label.grid(row=list(self.additional_info_fields.keys()).index(key), column=0, sticky="w", pady=2)
-        
-        # 清空所有图片信息字段
-        if hasattr(self, 'image_info_fields'):
-            for key, label in self.image_info_fields.items():
-                label.config(text=f"{key}: ")
-                label.grid_forget()
-        
-        # 清空当前Source URL
-        self.current_source_url = None
+        # 这个方法现在由ControlPanel类处理
+        if hasattr(self, 'control_panel'):
+            self.control_panel.clear_info()
     
     def update_info(self, result, category):
         """更新图片信息"""
-        # 保存Source URL for clicking
-        self.current_source_url = result.source_url
-        
-        # 更新附加信息字段
-        if hasattr(self, 'additional_info_fields'):
-            self.additional_info_fields["Category"].config(text=f"Category: {category}")
-            self.additional_info_fields["Format"].config(text=f"Format: {'GIF' if self.is_gif else 'Image'}")
-        
-        # 更新图片信息字段
-        if hasattr(self, 'image_info_fields'):
-            # 重置可选字段位置
-            row = 0
-            
-            # 更新可选字段 - Author (Artist)
-            if result.artist_name:
-                self.image_info_fields["Author"].config(text=f"Author: {result.artist_name}")
-                self.image_info_fields["Author"].grid(row=row, column=0, sticky="w", pady=2)
-                row += 1
-            else:
-                self.image_info_fields["Author"].grid_forget()
-            
-            # 更新可选字段 - Source
-            if result.source_url:
-                self.image_info_fields["Source"].config(
-                    text=f"Source: {result.source_url}",
-                    foreground="#0078d4"  # 确保保持蓝色
-                )
-                self.image_info_fields["Source"].grid(row=row, column=0, sticky="w", pady=2)
-                row += 1
-            else:
-                self.image_info_fields["Source"].grid_forget()
-            
-            # 更新可选字段 - Anime
-            if result.anime_name:
-                self.image_info_fields["Anime"].config(text=f"Anime: {result.anime_name}")
-                self.image_info_fields["Anime"].grid(row=row, column=0, sticky="w", pady=2)
-            else:
-                self.image_info_fields["Anime"].grid_forget()
+        # 这个方法现在由ControlPanel类处理
+        if hasattr(self, 'control_panel'):
+            self.control_panel.update_info(result, category)
     
     def get_image(self):
         """获取图片的入口方法"""
@@ -451,7 +260,7 @@ class NekosBestGUI:
         self.show_loading()
         
         # 获取选中的类别
-        category = self.category_var.get()
+        category = self.control_panel.get_selected_category()
         if category == "random":
             category = random.choice(CATEGORIES)
         
@@ -667,18 +476,9 @@ class NekosBestGUI:
     
     def adjust_image_info_wraplength(self):
         """动态调整Image Info字段的wraplength以适应窗口大小"""
-        if hasattr(self, 'image_info_frame'):
-            # 获取Image Info框架的当前宽度
-            frame_width = self.image_info_frame.winfo_width()
-            
-            # 如果框架宽度大于0（已显示），则动态调整wraplength
-            if frame_width > 0:
-                # 设置wraplength为框架宽度减去边距
-                wraplength = max(frame_width - 20, 100)  # 最小100像素
-                
-                # 更新所有Image Info字段的wraplength
-                for label in self.image_info_fields.values():
-                    label.config(wraplength=wraplength)
+        # 这个方法现在由ControlPanel类处理
+        if hasattr(self, 'control_panel'):
+            self.control_panel.adjust_image_info_wraplength()
     
     def delayed_gif_resize(self):
         """延迟GIF缩放"""
@@ -797,26 +597,22 @@ class NekosBestGUI:
     
     def toggle_additional_info(self):
         """显示/隐藏Additional Info"""
-        self.additional_info_visible = not self.additional_info_visible
-        self.update_additional_info_visibility()
+        # 这个方法现在由ControlPanel类处理
+        if hasattr(self, 'control_panel'):
+            self.control_panel.toggle_additional_info()
     
     def update_additional_info_visibility(self):
         """更新Additional Info的可见性"""
-        if self.additional_info_visible:
-            # 显示附加信息
-            self.additional_info_label.pack(anchor="w", padx=10, pady=(10, 5))
-            self.additional_info_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
-            self.toggle_additional_info_button.config(text="Hide Additional Info")
-        else:
-            # 隐藏附加信息
-            self.additional_info_label.pack_forget()
-            self.additional_info_frame.pack_forget()
-            self.toggle_additional_info_button.config(text="Show Additional Info")
+        # 这个方法现在由ControlPanel类处理
+        if hasattr(self, 'control_panel'):
+            # 不需要显式调用此方法，应通过ControlPanel类内部逻辑处理
+            pass
     
     def open_settings(self):
         """打开设置对话框"""
-        # 创建设置窗口
-        SettingsWindow(self.root, self)
+        # 这个方法现在由ControlPanel类处理
+        if hasattr(self, 'control_panel'):
+            self.control_panel.open_settings()
     
     def update_ui_scaling(self):
         """更新UI缩放"""
@@ -970,3 +766,19 @@ if __name__ == "__main__":
     finally:
         # 关闭事件循环
         app.loop.close()
+
+# Exception in Tkinter callback
+# Traceback (most recent call last):
+#   File "/usr/lib64/python3.14/tkinter/__init__.py", line 2088, in __call__
+#     return self.func(*args)
+#            ~~~~~~~~~^^^^^^^
+#   File "/home/spaceman233/PycharmProjects/NekoDownloader/control_panel.py", line 157, in on_link_hover
+#     event.widget.config(font=(current_font, "underline"))
+#     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+#   File "/usr/lib64/python3.14/tkinter/__init__.py", line 1842, in configure
+#     return self._configure('configure', cnf, kw)
+#            ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+#   File "/usr/lib64/python3.14/tkinter/__init__.py", line 1826, in _configure
+#     self.tk.call(_flatten((self._w, cmd)) + self._options(cnf))
+#     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+# _tkinter.TclError: expected integer but got "underline"
