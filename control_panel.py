@@ -5,6 +5,7 @@ from PIL import Image
 import os
 from nekosbest.models import CATEGORIES
 import random
+from settings_window import SettingsWindow
 
 
 class ControlPanel:
@@ -354,19 +355,9 @@ class ControlPanel:
     
     def open_settings(self):
         """打开设置对话框"""
-        # 这里可以添加设置对话框的逻辑
-        messagebox.showinfo("Settings", "Settings dialog will be implemented here")
+        # 创建设置窗口
+        SettingsWindow(self.parent_frame, self.main_app)
     
     def get_selected_category(self):
         """获取选中的类别"""
         return self.category_var.get()
-
-# Exception in Tkinter callback
-# Traceback (most recent call last):
-#   File "/usr/lib64/python3.14/tkinter/__init__.py", line 2088, in __call__
-#     return self.func(*args)
-#            ~~~~~~~~~^^^^^^^
-#   File "/home/spaceman233/PycharmProjects/NekoDownloader/control_panel.py", line 178, in on_link_hover
-#     if len(current_font) >= 2:
-#        ~~~^^^^^^^^^^^^^^
-# TypeError: object of type '_tkinter.Tcl_Obj' has no len()
