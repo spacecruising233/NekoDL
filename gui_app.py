@@ -3,10 +3,7 @@ import random
 import tkinter as tk
 from tkinter import ttk, messagebox
 from PIL import Image, ImageTk, ImageSequence
-import requests
-from io import BytesIO
-from nekosbest import Client
-from nekosbest.models import CATEGORIES
+from image_fetcher import ImageFetcher, run_async
 from control_panel import ControlPanel
 
 
@@ -23,15 +20,14 @@ class NekosBestGUI:
         # 设置深色主题
         self.setup_dark_theme()
         
-        # 创建客户端
-        self.client = Client()
+        # 创建图片获取器（后端）
+        self.image_fetcher = ImageFetcher()
         
         # 图片引用，防止垃圾回收
         self.current_photo = None
         
         # 异步任务状态管理
         self.is_loading = False
-        self.loop = asyncio.new_event_loop()
         
         # 用于取消任务的future对象
         self.current_task = None
@@ -262,13 +258,25 @@ class NekosBestGUI:
         # 获取选中的类别
         category = self.control_panel.get_selected_category()
         if category == "random":
-            category = random.choice(CATEGORIES)
+            from nekosbest.models import CATEGORIES
+            category = random.choice(list(CATEGORIES))
         
         # 使用线程执行异步任务，避免阻塞UI
-        import concurrent.futures
-        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        self.current_task = executor.submit(self._run_async_task, category)
-        executor.shutdown(wait=False)
+        import threading
+        
+        def fetch_image_thread():
+            try:
+                result, image_data, is_gif = run_async(self.image_fetcher.fetch_image(category))
+                # 在主线程中更新UI
+                self.root.after(0, lambda: self._on_image_fetched_sync(result, image_data, is_gif))
+            except Exception as e:
+                # 在主线程中处理错误
+                self.root.after(0, lambda: self._on_image_fetched_sync(e, None, False))
+        
+        # 启动后台线程
+        thread = threading.Thread(target=fetch_image_thread)
+        thread.daemon = True
+        thread.start()
     
     def get_random_image(self):
         """获取随机类别图片"""
@@ -286,13 +294,25 @@ class NekosBestGUI:
         self.show_loading()
         
         # 获取随机类别
-        category = random.choice(CATEGORIES)
+        from nekosbest.models import CATEGORIES
+        category = random.choice(list(CATEGORIES))
         
         # 使用线程执行异步任务，避免阻塞UI
-        import concurrent.futures
-        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        self.current_task = executor.submit(self._run_async_task, category)
-        executor.shutdown(wait=False)
+        import threading
+        
+        def fetch_image_thread():
+            try:
+                result, image_data, is_gif = run_async(self.image_fetcher.fetch_image(category))
+                # 在主线程中更新UI
+                self.root.after(0, lambda: self._on_image_fetched_sync(result, image_data, is_gif))
+            except Exception as e:
+                # 在主线程中处理错误
+                self.root.after(0, lambda: self._on_image_fetched_sync(e, None, False))
+        
+        # 启动后台线程
+        thread = threading.Thread(target=fetch_image_thread)
+        thread.daemon = True
+        thread.start()
     
     def show_loading(self):
         """显示加载状态"""
@@ -313,20 +333,122 @@ class NekosBestGUI:
         # 显示图片标签 - 使用居中布局
         self._center_image()
     
-    def _run_async_task(self, category):
-        """在线程中运行异步任务"""
-        # 在线程中运行异步任务
-        try:
-            # 创建新的事件循环
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            try:
-                loop.run_until_complete(self._fetch_image(category))
-            finally:
-                loop.close()
-        except Exception as e:
-            # 错误处理要在UI线程中进行
-            self.root.after(0, messagebox.showerror, "Error", f"Failed to run async task: {str(e)}")
+    def _on_image_fetched_sync(self, result, image_data, is_gif):
+        """同步处理图片获取结果"""
+        self.is_loading = False
+        self.hide_loading()
+        self.refresh_button.config(state=tk.NORMAL)
+        
+        if isinstance(result, Exception):
+            messagebox.showerror("Error", f"Failed to fetch image: {str(result)}")
+            return
+        
+        # 保存图片数据
+        self.original_image = image_data
+        self.is_gif = is_gif
+        
+        # 显示图片
+        self.display_image()
+        
+        # 更新控制面板信息
+        self.control_panel.update_info(result, self.control_panel.get_selected_category())
+    
+    def display_image(self):
+        """显示当前图片"""
+        if not self.original_image:
+            return
+        
+        # 隐藏加载状态
+        self.hide_loading()
+        
+        # 计算合适的显示尺寸
+        display_width, display_height = self.calculate_display_size()
+        
+        # 缩放图片
+        self.scaled_image = self.resize_image(self.original_image, display_width, display_height)
+        
+        # 创建PhotoImage对象
+        if self.is_gif:
+            # 处理GIF
+            self.current_photo = ImageTk.PhotoImage(self.scaled_image)
+        else:
+            # 处理静态图片
+            self.current_photo = ImageTk.PhotoImage(self.scaled_image)
+        
+        # 更新图片标签
+        self.image_label.config(image=self.current_photo)
+        
+        # 显示图片标签
+        self.image_label.place(relx=0.5, rely=0.5, anchor=tk.CENTER)
+        
+        # 启用刷新按钮
+        self.refresh_button.config(state=tk.NORMAL)
+    
+    def calculate_display_size(self):
+        """计算合适的图片显示尺寸"""
+        # 获取图片显示区域的可用尺寸
+        image_frame_width = self.image_frame.winfo_width()
+        image_frame_height = self.image_frame.winfo_height()
+        
+        # 如果框架尺寸未知，使用默认值
+        if image_frame_width <= 1:
+            image_frame_width = 600
+        if image_frame_height <= 1:
+            image_frame_height = 400
+        
+        # 考虑边距，留出一些空间
+        max_width = image_frame_width - 40
+        max_height = image_frame_height - 40
+        
+        # 获取原始图片尺寸
+        original_width, original_height = self.original_image.size
+        
+        # 计算缩放比例
+        width_ratio = max_width / original_width
+        height_ratio = max_height / original_height
+        
+        # 选择较小的比例以确保图片完全显示
+        ratio = min(width_ratio, height_ratio, 1.0)  # 限制最大缩放为原始尺寸
+        
+        # 计算新的尺寸
+        new_width = int(original_width * ratio)
+        new_height = int(original_height * ratio)
+        
+        # 确保最小尺寸
+        new_width = max(new_width, 50)
+        new_height = max(new_height, 50)
+        
+        return new_width, new_height
+    
+    def resize_image(self, image, target_width, target_height):
+        """
+        将图片缩放到指定尺寸
+        
+        Args:
+            image: PIL Image对象
+            target_width: 目标宽度
+            target_height: 目标高度
+            
+        Returns:
+            PIL Image对象: 缩放后的图片
+        """
+        # 获取原始图片尺寸
+        original_width, original_height = image.size
+        
+        # 计算缩放比例
+        width_ratio = target_width / original_width
+        height_ratio = target_height / original_height
+        
+        # 选择较小的比例以确保图片完全显示且不失真
+        ratio = min(width_ratio, height_ratio)
+        
+        # 计算新的尺寸
+        new_width = max(int(original_width * ratio), 50)
+        new_height = max(int(original_height * ratio), 50)
+        
+        # 使用resize方法进行精确缩放，可以处理放大和缩小
+        resized_image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
+        return resized_image
     
     async def _fetch_image(self, category):
         """异步获取图片的内部方法"""
@@ -663,11 +785,6 @@ class NekosBestGUI:
         if self.original_image:
             self.immediate_resize()
 
-
-
-
-
-
 if __name__ == "__main__":
     # 检查并安装必要的库
     try:
@@ -691,24 +808,17 @@ if __name__ == "__main__":
     app = NekosBestGUI(root)
     
     # 启动主循环
-    try:
-        root.mainloop()
-    finally:
-        # 关闭事件循环
-        app.loop.close()
+    root.mainloop()
 
 # Exception in Tkinter callback
 # Traceback (most recent call last):
 #   File "/usr/lib64/python3.14/tkinter/__init__.py", line 2088, in __call__
 #     return self.func(*args)
 #            ~~~~~~~~~^^^^^^^
-#   File "/home/spaceman233/PycharmProjects/NekoDownloader/control_panel.py", line 157, in on_link_hover
-#     event.widget.config(font=(current_font, "underline"))
-#     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-#   File "/usr/lib64/python3.14/tkinter/__init__.py", line 1842, in configure
-#     return self._configure('configure', cnf, kw)
-#            ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
-#   File "/usr/lib64/python3.14/tkinter/__init__.py", line 1826, in _configure
-#     self.tk.call(_flatten((self._w, cmd)) + self._options(cnf))
-#     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-# _tkinter.TclError: expected integer but got "underline"
+#   File "/usr/lib64/python3.14/tkinter/__init__.py", line 876, in callit
+#     func(*args, **kw)
+#     ~~~~^^^^^^^^^^^^^
+#   File "/home/spaceman233/PycharmProjects/NekoDownloader/gui_app.py", line 310, in <lambda>
+#     self.root.after(0, lambda: self._on_image_fetched_sync(e, None, False))
+#                                                            ^
+# NameError: cannot access free variable 'e' where it is not associated with a value in enclosing scope
