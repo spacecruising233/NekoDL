@@ -50,7 +50,6 @@ class NekosBestGUI:
         self.resize_timer = None
         self.resize_delay = 500  # 500毫秒延迟
         self.last_window_size = (0, 0)  # 记录上次窗口尺寸
-        self.last_window_size = (0, 0)  # 记录上次窗口尺寸
         
         # UI缩放比例
         self.ui_scaling = 1.0
@@ -122,23 +121,48 @@ class NekosBestGUI:
     
     def create_widgets(self):
         """创建UI组件"""
+        # 顶部工具栏
+        self.top_toolbar = ttk.Frame(self.root)
+        self.top_toolbar.pack(fill=tk.X, side=tk.TOP)
+        
+        # 顶栏按钮容器
+        toolbar_buttons_frame = ttk.Frame(self.top_toolbar)
+        toolbar_buttons_frame.pack(side=tk.RIGHT, padx=10, pady=5)
+        
+        # 刷新按钮（在顶栏）
+        self.refresh_button = ttk.Button(
+            toolbar_buttons_frame, 
+            text="Refresh Image", 
+            command=self.get_image,
+            width=15
+        )
+        self.refresh_button.pack(side=tk.LEFT, padx=5)
+        
+        # 显示/隐藏UI按钮（在顶栏）
+        self.toggle_ui_button = ttk.Button(
+            toolbar_buttons_frame, 
+            text="Hide UI", 
+            command=self.toggle_ui,
+            width=10
+        )
+        self.toggle_ui_button.pack(side=tk.LEFT, padx=5)
+        
         # 主容器，使用网格布局
         self.main_frame = ttk.Frame(self.root)
         self.main_frame.pack(fill=tk.BOTH, expand=True)
         
         # 图片显示区域（左侧）
         self.image_frame = ttk.Frame(self.main_frame)
-        self.image_frame.grid(row=0, column=0, sticky="nsew")
+        self.image_frame.grid(row=0, column=0, sticky="nsew", padx=0, pady=0)
         
-        # 控制面板区域（右侧）
-        self.control_frame = ttk.Frame(self.main_frame, width=250)
-        self.control_frame.grid(row=0, column=1, sticky="nsew")
-        self.control_frame.grid_propagate(False)  # 固定宽度
+        # 控制面板（右侧）
+        self.control_frame = ttk.Frame(self.main_frame)
+        self.control_frame.grid(row=0, column=1, sticky="nsew", padx=0, pady=0)
         
-        # 设置网格权重，使图片区域可以扩展
-        self.main_frame.columnconfigure(0, weight=1)
-        self.main_frame.columnconfigure(1, weight=0)
-        self.main_frame.rowconfigure(0, weight=1)
+        # 配置网格权重
+        self.main_frame.columnconfigure(0, weight=1)  # 图片区域占据剩余空间
+        self.main_frame.columnconfigure(1, weight=0)  # 控制面板保持固定宽度
+        self.main_frame.rowconfigure(0, weight=1)     # 行占据所有垂直空间
         
         # 图片标签 - 使用place布局实现居中显示
         self.image_label = ttk.Label(self.image_frame)
@@ -149,15 +173,6 @@ class NekosBestGUI:
         
         # 控制面板内容
         self.create_control_panel()
-        
-        # 显示/隐藏UI按钮（固定在窗口右上角）
-        self.toggle_ui_button = ttk.Button(
-            self.image_frame, 
-            text="Hide UI", 
-            command=self.toggle_ui,
-            width=8
-        )
-        self.toggle_ui_button.place(relx=0.98, rely=0.02, anchor="ne")
     
     def create_control_panel(self):
         """创建控制面板"""
@@ -178,15 +193,6 @@ class NekosBestGUI:
             width=20
         )
         self.category_combobox.pack(fill=tk.X, pady=5)
-        
-        # 刷新按钮
-        self.refresh_button = ttk.Button(
-            self.control_frame, 
-            text="Refresh Image", 
-            command=self.get_image,
-            width=20
-        )
-        self.refresh_button.pack(pady=10)
         
         # 随机按钮
         random_button = ttk.Button(
@@ -496,7 +502,7 @@ class NekosBestGUI:
         self.loading_label.place_forget()
         
         # 显示图片标签 - 使用居中布局
-        self.image_label.place(relx=0.5, rely=0.5, anchor="center")
+        self._center_image()
     
     def _run_async_task(self, category):
         """在线程中运行异步任务"""
@@ -566,19 +572,26 @@ class NekosBestGUI:
     
     def resize_image_to_fit(self, image):
         """调整图片大小以适应显示区域"""
+        # 强制更新UI布局，确保尺寸信息正确
+        self.root.update_idletasks()
+        
         # 获取显示区域大小
         if self.ui_visible:
-            # 减去控制面板宽度
-            display_width = self.image_frame.winfo_width() - 20  # 减去边距
-            display_height = self.image_frame.winfo_height() - 20
+            # UI显示时，使用图片框架的大小
+            display_width = self.image_frame.winfo_width()
+            display_height = self.image_frame.winfo_height()
         else:
-            # 全屏显示
-            display_width = self.root.winfo_width() - 20
-            display_height = self.root.winfo_height() - 20
+            # UI隐藏时，使用整个窗口的大小
+            display_width = self.root.winfo_width()
+            display_height = self.root.winfo_height()
         
-        # 如果窗口还没显示，使用默认大小
+        # 如果尺寸无效或太小，使用默认大小
         if display_width <= 1 or display_height <= 1:
             display_width, display_height = 700, 500
+        
+        # 减去边距，但确保最小尺寸
+        display_width = max(display_width - 20, 100)  # 最小100像素
+        display_height = max(display_height - 20, 100)  # 最小100像素
         
         # 如果是GIF格式，使用特殊处理
         if image.format == 'GIF':
@@ -636,19 +649,8 @@ class NekosBestGUI:
         if current_size != self.last_window_size:
             self.last_window_size = current_size
             
-            # 如果图片已加载，检查是否需要缩放
-            if self.original_image and self.current_photo:
-                # 取消之前的定时器
-                if self.resize_timer:
-                    self.root.after_cancel(self.resize_timer)
-                
-                # 根据图片类型决定缩放方式
-                if self.is_gif:
-                    # GIF使用延迟缩放
-                    self.resize_timer = self.root.after(self.resize_delay, self.delayed_gif_resize)
-                else:
-                    # 静态图片立即缩放
-                    self.immediate_resize()
+            # 触发重新缩放
+            self.trigger_resize()
         
         # 每500毫秒检查一次
         self.root.after(500, self.monitor_window_size)
@@ -709,6 +711,14 @@ class NekosBestGUI:
         self.current_photo = photo
         
         # 确保图片标签使用居中布局
+        self._center_image()
+    
+    def _center_image(self):
+        """居中显示图片"""
+        # 强制更新UI布局，确保尺寸正确
+        self.root.update_idletasks()
+        
+        # 应用居中布局
         self.image_label.place(relx=0.5, rely=0.5, anchor="center")
     
     def toggle_ui(self):
@@ -719,13 +729,71 @@ class NekosBestGUI:
             # 显示控制面板
             self.control_frame.grid()
             self.toggle_ui_button.config(text="Hide UI")
+            # 恢复网格配置
+            self.main_frame.columnconfigure(0, weight=1)  # 图片区域占据剩余空间
+            self.main_frame.columnconfigure(1, weight=0)  # 控制面板保持固定宽度
         else:
             # 隐藏控制面板
             self.control_frame.grid_remove()
             self.toggle_ui_button.config(text="Show UI")
+            # 调整网格配置，让图片区域占据全部空间
+            self.main_frame.columnconfigure(0, weight=1)  # 图片区域占据所有空间
+            self.main_frame.columnconfigure(1, weight=0)  # 控制面板不占用空间
         
+        # 强制图片框架扩展到整个可用空间
+        self.image_frame.grid(sticky="nsew")
+        
+        # 强制更新UI布局，确保尺寸正确
+        self.root.update_idletasks()
+        
+        # 立即触发重新缩放
+        self.trigger_resize()
+        
+        # 延迟重新应用居中布局，确保布局完全更新
+        self.root.after(50, self._ensure_center_after_layout_change)
+    
+    def _ensure_center_after_layout_change(self):
+        """确保在布局变化后图片正确居中"""
+        if hasattr(self, 'image_label') and self.current_photo:
+            # 再次强制图片框架扩展到整个可用空间
+            self.image_frame.grid(sticky="nsew")
+            
+            # 再次更新UI布局
+            self.root.update_idletasks()
+            
+            # 重新应用居中布局
+            self.image_label.place(relx=0.5, rely=0.5, anchor="center")
+            
+            # 最终居中检查
+            self.root.after(100, self._final_center_check)
+    
+    def _final_center_check(self):
+        """最终居中检查"""
+        if hasattr(self, 'image_label') and self.current_photo:
+            # 确保图片框架扩展到整个可用空间
+            self.image_frame.grid(sticky="nsew")
+            
+            # 更新布局
+            self.root.update_idletasks()
+            
+            # 最终居中调整
+            self.image_label.place(relx=0.5, rely=0.5, anchor="center")
+    
+    def trigger_resize(self):
+        """触发图片重新缩放（用于UI布局变化时）"""
         # 更新窗口尺寸记录，触发重新缩放
         self.last_window_size = (0, 0)
+        
+        # 如果图片已加载，立即重新缩放
+        if self.original_image and self.current_photo:
+            if self.is_gif:
+                # GIF使用延迟缩放
+                if self.resize_timer:
+                    self.root.after_cancel(self.resize_timer)
+                self.resize_timer = self.root.after(self.resize_delay, self.delayed_gif_resize)
+            else:
+                # 静态图片立即缩放
+                self.immediate_resize()
     
     def toggle_additional_info(self):
         """显示/隐藏Additional Info"""
@@ -748,69 +816,7 @@ class NekosBestGUI:
     def open_settings(self):
         """打开设置对话框"""
         # 创建设置窗口
-        settings_window = tk.Toplevel(self.root)
-        settings_window.title("Settings")
-        # 根据UI缩放调整设置窗口大小
-        window_width = int(350 * self.ui_scaling)
-        window_height = int(200 * self.ui_scaling)
-        settings_window.geometry(f"{window_width}x{window_height}")
-        settings_window.resizable(False, False)
-        
-        # 设置窗口背景
-        settings_window.configure(background='#2d2d2d')
-        
-        # 创建设置框架
-        settings_frame = ttk.Frame(settings_window)
-        settings_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=20)
-        
-        # UI缩放设置
-        scaling_label = ttk.Label(settings_frame, text="UI Scaling:")
-        scaling_label.pack(anchor="w", pady=(0, 5))
-        
-        # 缩放值变量
-        self.scaling_var = tk.DoubleVar(value=self.ui_scaling)
-        
-        # 缩放滑块
-        scaling_scale = ttk.Scale(
-            settings_frame, 
-            from_=0.5, 
-            to=2.0, 
-            orient=tk.HORIZONTAL, 
-            variable=self.scaling_var, 
-            length=200
-        )
-        scaling_scale.pack(pady=10)
-        
-        # 缩放值显示
-        self.scaling_value_label = ttk.Label(settings_frame, text=f"Scale: {self.scaling_var.get():.1f}x")
-        self.scaling_value_label.pack(pady=5)
-        
-        # 更新缩放值显示
-        def update_scaling_label(event):
-            self.scaling_value_label.config(text=f"Scale: {self.scaling_var.get():.1f}x")
-        
-        scaling_scale.bind("<Motion>", update_scaling_label)
-        
-        # 应用按钮
-        apply_button = ttk.Button(
-            settings_frame, 
-            text="Apply", 
-            command=lambda: self.apply_scaling(settings_window),
-            width=15
-        )
-        apply_button.pack(pady=15, fill=tk.X)
-
-    def apply_scaling(self, settings_window):
-        """应用UI缩放设置"""
-        # 获取缩放值
-        scaling = self.scaling_var.get()
-        
-        # 应用缩放
-        self.ui_scaling = scaling
-        self.update_ui_scaling()
-        
-        # 关闭设置窗口
-        settings_window.destroy()
+        SettingsWindow(self.root, self)
     
     def update_ui_scaling(self):
         """更新UI缩放"""
@@ -861,6 +867,79 @@ class NekosBestGUI:
         if self.original_image:
             self.immediate_resize()
 
+
+
+class SettingsWindow:
+    """设置窗口类"""
+    def __init__(self, parent, gui_instance):
+        self.parent = parent
+        self.gui = gui_instance
+        
+        # 创建设置窗口
+        self.window = tk.Toplevel(parent)
+        self.window.title("Settings")
+        
+        # 根据UI缩放调整设置窗口大小
+        window_width = int(350 * gui_instance.ui_scaling)
+        window_height = int(200 * gui_instance.ui_scaling)
+        self.window.geometry(f"{window_width}x{window_height}")
+        self.window.resizable(False, False)
+        
+        # 设置窗口背景
+        self.window.configure(background='#2d2d2d')
+        
+        # 创建设置框架
+        settings_frame = ttk.Frame(self.window)
+        settings_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=20)
+        
+        # UI缩放设置
+        scaling_label = ttk.Label(settings_frame, text="UI Scaling:")
+        scaling_label.pack(anchor="w", pady=(0, 5))
+        
+        # 缩放值变量
+        self.scaling_var = tk.DoubleVar(value=gui_instance.ui_scaling)
+        
+        # 缩放滑块
+        scaling_scale = ttk.Scale(
+            settings_frame, 
+            from_=0.5, 
+            to=2.0, 
+            orient=tk.HORIZONTAL, 
+            variable=self.scaling_var, 
+            length=200
+        )
+        scaling_scale.pack(pady=10)
+        
+        # 缩放值显示
+        self.scaling_value_label = ttk.Label(settings_frame, text=f"Scale: {self.scaling_var.get():.1f}x")
+        self.scaling_value_label.pack(pady=5)
+        
+        # 更新缩放值显示
+        def update_scaling_label(event):
+            self.scaling_value_label.config(text=f"Scale: {self.scaling_var.get():.1f}x")
+        
+        scaling_scale.bind("<Motion>", update_scaling_label)
+        
+        # 应用按钮
+        apply_button = ttk.Button(
+            settings_frame, 
+            text="Apply", 
+            command=self.apply_scaling,
+            width=15
+        )
+        apply_button.pack(pady=15, fill=tk.X)
+    
+    def apply_scaling(self):
+        """应用UI缩放设置"""
+        # 获取缩放值
+        scaling = self.scaling_var.get()
+        
+        # 应用缩放到GUI实例
+        self.gui.ui_scaling = scaling
+        self.gui.update_ui_scaling()
+        
+        # 关闭设置窗口
+        self.window.destroy()
 
 
 if __name__ == "__main__":
