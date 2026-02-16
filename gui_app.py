@@ -5,6 +5,7 @@ from tkinter import ttk, messagebox
 from PIL import Image, ImageTk, ImageSequence
 from image_fetcher import ImageFetcher, run_async
 from control_panel import ControlPanel
+from settings_manager import SettingsManager
 
 
 class NekosBestGUI:
@@ -49,8 +50,11 @@ class NekosBestGUI:
         self.resize_delay = 500  # 500毫秒延迟
         self.last_window_size = (0, 0)  # 记录上次窗口尺寸
         
-        # UI缩放比例
-        self.ui_scaling = 1.0
+        # 设置管理器
+        self.settings_manager = SettingsManager()
+        
+        # UI缩放比例（从设置加载）
+        self.ui_scaling = self.settings_manager.get('ui_scaling', 1.0)
         
         # 当前Source URL
         self.current_source_url = None
@@ -66,6 +70,15 @@ class NekosBestGUI:
         
         # 启动窗口大小监控
         self.start_window_monitoring()
+        
+        # 加载设置
+        self.load_settings()
+        
+        # 加载设置
+        self.load_settings()
+        
+        # 绑定窗口关闭事件
+        self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
         
         # 初始化时获取一张随机图片
         self.root.after(100, self.get_random_image)
@@ -208,6 +221,59 @@ class NekosBestGUI:
             except Exception as e:
                 messagebox.showerror("Error", f"Failed to save image: {str(e)}")
     
+    def load_settings(self):
+        """加载应用程序设置"""
+        # 加载设置文件
+        self.settings_manager.load_settings()
+        
+        # 应用窗口设置
+        window_width = self.settings_manager.get('window_width', 1000)
+        window_height = self.settings_manager.get('window_height', 700)
+        window_x = self.settings_manager.get('window_x')
+        window_y = self.settings_manager.get('window_y')
+        
+        # 设置窗口大小和位置
+        if window_x is not None and window_y is not None:
+            self.root.geometry(f"{window_width}x{window_height}+{window_x}+{window_y}")
+        else:
+            self.root.geometry(f"{window_width}x{window_height}")
+        
+        # 应用UI缩放
+        self.ui_scaling = self.settings_manager.get('ui_scaling', 1.0)
+        self.update_ui_scaling()
+        
+        # 应用主题设置
+        theme = self.settings_manager.get('theme', 'dark')
+        if theme == 'light':
+            # 这里可以添加浅色主题的切换逻辑
+            pass
+    
+    def save_settings(self):
+        """保存应用程序设置"""
+        # 保存窗口位置和大小
+        geometry = self.root.geometry()
+        parts = geometry.split('+')
+        if len(parts) >= 3:
+            size_part = parts[0]
+            window_x = int(parts[1])
+            window_y = int(parts[2])
+            width, height = map(int, size_part.split('x'))
+            
+            self.settings_manager.update({
+                'window_width': width,
+                'window_height': height,
+                'window_x': window_x,
+                'window_y': window_y,
+                'ui_scaling': self.ui_scaling
+            })
+    
+    def on_closing(self):
+        """窗口关闭时的处理"""
+        # 保存设置
+        self.save_settings()
+        # 关闭窗口
+        self.root.destroy()
+    
     def set_application_icon(self):
         """设置应用程序图标"""
         try:
@@ -271,10 +337,11 @@ class NekosBestGUI:
             try:
                 result, image_data, is_gif = self.image_fetcher.fetch_image(category)
                 # 在主线程中更新UI
-                self.root.after(0, lambda: self._on_image_fetched_sync(result, image_data, is_gif))
+                self.root.after(0, lambda r=result, i=image_data, g=is_gif: self._on_image_fetched_sync(r, i, g))
             except Exception as e:
                 # 在主线程中处理错误
-                self.root.after(0, lambda: self._on_image_fetched_sync(e, None, False))
+                error = e  # 创建局部变量避免闭包问题
+                self.root.after(0, lambda: self._on_image_fetched_sync(error, None, False))
         
         # 启动后台线程
         thread = threading.Thread(target=fetch_image_thread)
@@ -307,10 +374,11 @@ class NekosBestGUI:
             try:
                 result, image_data, is_gif = self.image_fetcher.fetch_image(category)
                 # 在主线程中更新UI
-                self.root.after(0, lambda: self._on_image_fetched_sync(result, image_data, is_gif))
+                self.root.after(0, lambda r=result, i=image_data, g=is_gif: self._on_image_fetched_sync(r, i, g))
             except Exception as e:
                 # 在主线程中处理错误
-                self.root.after(0, lambda: self._on_image_fetched_sync(e, None, False))
+                error = e  # 创建局部变量避免闭包问题
+                self.root.after(0, lambda: self._on_image_fetched_sync(error, None, False))
         
         # 启动后台线程
         thread = threading.Thread(target=fetch_image_thread)
@@ -812,3 +880,16 @@ if __name__ == "__main__":
     
     # 启动主循环
     root.mainloop()
+
+# Exception in Tkinter callback
+# Traceback (most recent call last):
+#   File "/usr/lib64/python3.14/tkinter/__init__.py", line 2088, in __call__
+#     return self.func(*args)
+#            ~~~~~~~~~^^^^^^^
+#   File "/usr/lib64/python3.14/tkinter/__init__.py", line 876, in callit
+#     func(*args, **kw)
+#     ~~~~^^^^^^^^^^^^^
+#   File "/home/spaceman233/PycharmProjects/NekoDownloader/gui_app.py", line 380, in <lambda>
+#     self.root.after(0, lambda: self._on_image_fetched_sync(e, None, False))
+#                                                            ^
+# NameError: cannot access free variable 'e' where it is not associated with a value in enclosing scope

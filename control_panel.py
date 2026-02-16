@@ -42,7 +42,9 @@ class ControlPanel:
         category_frame.pack(fill=tk.X, padx=10, pady=5)
         
         ttk.Label(category_frame, text="Category:").pack(anchor="w")
-        self.category_var = tk.StringVar(value="random")
+        # 从设置中加载最后选择的分类，如果没有则使用默认值"random"
+        last_category = self.main_app.settings_manager.get('last_category', 'random')
+        self.category_var = tk.StringVar(value=last_category)
         # 初始化类别选择框，值将在运行时动态设置
         self.category_combobox = ttk.Combobox(
             category_frame, 
@@ -359,8 +361,11 @@ class ControlPanel:
         SettingsWindow(self.parent_frame, self.main_app)
     
     def get_selected_category(self):
-        """获取选中的类别"""
-        return self.category_var.get()
+        """获取当前选中的类别"""
+        category = self.category_var.get()
+        # 保存当前选择的分类到设置
+        self.main_app.settings_manager.set('last_category', category)
+        return category
     
     def set_categories(self, categories):
         """

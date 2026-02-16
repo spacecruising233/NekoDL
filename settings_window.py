@@ -1,5 +1,5 @@
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 
 
 class SettingsWindow:
@@ -70,6 +70,12 @@ class SettingsWindow:
         # 应用缩放到GUI实例
         self.gui.ui_scaling = scaling
         self.gui.update_ui_scaling()
+        
+        # 保存设置到文件
+        if self.gui.settings_manager.set('ui_scaling', scaling):
+            messagebox.showinfo("Success", "Settings saved successfully!")
+        else:
+            messagebox.showwarning("Warning", "Failed to save settings to file.")
         
         # 关闭设置窗口
         self.window.destroy()
