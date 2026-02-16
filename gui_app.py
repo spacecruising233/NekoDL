@@ -171,8 +171,11 @@ class NekosBestGUI:
         
         # 创建控制面板实例
         self.control_panel = ControlPanel(self.control_frame, self)
+        
+        # 动态设置类别选择框的值
+        categories = self.image_fetcher.get_available_categories()
+        self.control_panel.set_categories(categories)
     
-
     
 
     
@@ -261,12 +264,12 @@ class NekosBestGUI:
             from nekosbest.models import CATEGORIES
             category = random.choice(list(CATEGORIES))
         
-        # 使用线程执行异步任务，避免阻塞UI
+        # 使用线程执行同步任务，避免阻塞UI
         import threading
         
         def fetch_image_thread():
             try:
-                result, image_data, is_gif = run_async(self.image_fetcher.fetch_image(category))
+                result, image_data, is_gif = self.image_fetcher.fetch_image(category)
                 # 在主线程中更新UI
                 self.root.after(0, lambda: self._on_image_fetched_sync(result, image_data, is_gif))
             except Exception as e:
@@ -297,12 +300,12 @@ class NekosBestGUI:
         from nekosbest.models import CATEGORIES
         category = random.choice(list(CATEGORIES))
         
-        # 使用线程执行异步任务，避免阻塞UI
+        # 使用线程执行同步任务，避免阻塞UI
         import threading
         
         def fetch_image_thread():
             try:
-                result, image_data, is_gif = run_async(self.image_fetcher.fetch_image(category))
+                result, image_data, is_gif = self.image_fetcher.fetch_image(category)
                 # 在主线程中更新UI
                 self.root.after(0, lambda: self._on_image_fetched_sync(result, image_data, is_gif))
             except Exception as e:
@@ -809,16 +812,3 @@ if __name__ == "__main__":
     
     # 启动主循环
     root.mainloop()
-
-# Exception in Tkinter callback
-# Traceback (most recent call last):
-#   File "/usr/lib64/python3.14/tkinter/__init__.py", line 2088, in __call__
-#     return self.func(*args)
-#            ~~~~~~~~~^^^^^^^
-#   File "/usr/lib64/python3.14/tkinter/__init__.py", line 876, in callit
-#     func(*args, **kw)
-#     ~~~~^^^^^^^^^^^^^
-#   File "/home/spaceman233/PycharmProjects/NekoDownloader/gui_app.py", line 310, in <lambda>
-#     self.root.after(0, lambda: self._on_image_fetched_sync(e, None, False))
-#                                                            ^
-# NameError: cannot access free variable 'e' where it is not associated with a value in enclosing scope

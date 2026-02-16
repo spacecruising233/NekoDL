@@ -3,7 +3,6 @@ from tkinter import ttk, messagebox
 import webbrowser
 from PIL import Image
 import os
-from nekosbest.models import CATEGORIES
 import random
 from settings_window import SettingsWindow
 
@@ -44,10 +43,11 @@ class ControlPanel:
         
         ttk.Label(category_frame, text="Category:").pack(anchor="w")
         self.category_var = tk.StringVar(value="random")
+        # 初始化类别选择框，值将在运行时动态设置
         self.category_combobox = ttk.Combobox(
             category_frame, 
             textvariable=self.category_var, 
-            values=["random"] + list(CATEGORIES),
+            values=["random"],  # 初始值，将在运行时更新
             width=20
         )
         self.category_combobox.pack(fill=tk.X, pady=5)
@@ -303,7 +303,7 @@ class ControlPanel:
     def update_info(self, result, category):
         """更新图片信息"""
         # 保存Source URL for clicking
-        self.current_source_url = result.source_url
+        self.current_source_url = result.get("source_url")
         
         # 更新附加信息字段
         self.additional_info_fields["Category"].config(text=f"Category: {category}")
@@ -314,17 +314,17 @@ class ControlPanel:
         row = 0
         
         # 更新可选字段 - Author (Artist)
-        if result.artist_name:
-            self.image_info_fields["Author"].config(text=f"Author: {result.artist_name}")
+        if result.get("artist_name"):
+            self.image_info_fields["Author"].config(text=f"Author: {result.get('artist_name')}")
             self.image_info_fields["Author"].grid(row=row, column=0, sticky="w", pady=2)
             row += 1
         else:
             self.image_info_fields["Author"].grid_forget()
         
         # 更新可选字段 - Source
-        if result.source_url:
+        if result.get("source_url"):
             self.image_info_fields["Source"].config(
-                text=f"Source: {result.source_url}",
+                text=f"Source: {result.get('source_url')}",
                 foreground="#0078d4"  # 确保保持蓝色
             )
             self.image_info_fields["Source"].grid(row=row, column=0, sticky="w", pady=2)
@@ -333,8 +333,8 @@ class ControlPanel:
             self.image_info_fields["Source"].grid_forget()
         
         # 更新可选字段 - Anime
-        if result.anime_name:
-            self.image_info_fields["Anime"].config(text=f"Anime: {result.anime_name}")
+        if result.get("anime_name"):
+            self.image_info_fields["Anime"].config(text=f"Anime: {result.get('anime_name')}")
             self.image_info_fields["Anime"].grid(row=row, column=0, sticky="w", pady=2)
         else:
             self.image_info_fields["Anime"].grid_forget()
@@ -361,3 +361,18 @@ class ControlPanel:
     def get_selected_category(self):
         """获取选中的类别"""
         return self.category_var.get()
+    
+    def set_categories(self, categories):
+        """
+        动态设置类别选择框的值
+        
+        Args:
+            categories: 可用的类别列表
+        """
+        # 更新类别选择框的值
+        self.category_combobox.config(values=["random"] + categories)
+        
+        # 如果当前选中的值不在新列表中，设置为"random"
+        current_value = self.category_var.get()
+        if current_value != "random" and current_value not in categories:
+            self.category_var.set("random")
