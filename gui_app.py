@@ -261,8 +261,8 @@ class NekosBestGUI:
         # 获取选中的类别
         category = self.control_panel.get_selected_category()
         if category == "random":
-            from nekosbest.models import CATEGORIES
-            category = random.choice(list(CATEGORIES))
+            categories = self.image_fetcher.get_available_categories()
+            category = random.choice(categories)
         
         # 使用线程执行同步任务，避免阻塞UI
         import threading
@@ -297,8 +297,8 @@ class NekosBestGUI:
         self.show_loading()
         
         # 获取随机类别
-        from nekosbest.models import CATEGORIES
-        category = random.choice(list(CATEGORIES))
+        categories = self.image_fetcher.get_available_categories()
+        category = random.choice(categories)
         
         # 使用线程执行同步任务，避免阻塞UI
         import threading
