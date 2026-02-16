@@ -62,6 +62,10 @@ class NekosBestGUI:
         # Additional Info可见性状态
         self.additional_info_visible = False
         
+        # 窗口隐藏状态
+        self.window_hidden = False
+        self.saved_geometry = None
+        
         # 创建UI组件
         self.create_widgets()
         
@@ -157,6 +161,15 @@ class NekosBestGUI:
             width=10
         )
         self.toggle_ui_button.pack(side=tk.LEFT, padx=5)
+        
+        # 隐藏窗口按钮（在顶栏）
+        self.hide_window_button = ttk.Button(
+            toolbar_buttons_frame, 
+            text="Hide Window", 
+            command=self.hide_window,
+            width=12
+        )
+        self.hide_window_button.pack(side=tk.LEFT, padx=5)
         
         # 主容器，使用网格布局
         self.main_frame = ttk.Frame(self.root)
@@ -736,12 +749,6 @@ class NekosBestGUI:
         # 强制图片框架扩展到整个可用空间
         self.image_frame.grid(sticky="nsew")
         
-        # 强制更新UI布局，确保尺寸正确
-        self.root.update_idletasks()
-        
-        # 立即触发重新缩放
-        self.trigger_resize()
-        
         # 延迟重新应用居中布局，确保布局完全更新
         self.root.after(50, self._ensure_center_after_layout_change)
     
@@ -771,6 +778,110 @@ class NekosBestGUI:
             
             # 最终居中调整
             self.image_label.place(relx=0.5, rely=0.5, anchor="center")
+    
+    def hide_window(self):
+        """隐藏窗口UI控件，但保留图片显示"""
+        # 保存当前窗口状态
+        self.window_hidden = True
+        
+        # 保存当前窗口位置和大小，以便恢复时使用
+        self.saved_geometry = self.root.geometry()
+        
+        # 保存UI可见状态，以便恢复时使用
+        self.saved_ui_visible = self.ui_visible
+        
+        # 隐藏UI控件：顶栏和控制面板
+        self.top_toolbar.pack_forget()
+        if self.ui_visible:
+            # 如果UI是可见的，隐藏控制面板
+            self.control_frame.grid_remove()
+        
+        # 让图片显示区域占据整个窗口空间
+        self.main_frame.columnconfigure(0, weight=1)  # 图片区域占据所有空间
+        self.main_frame.columnconfigure(1, weight=0)   # 控制面板不占用空间
+        self.image_frame.grid(sticky="nsew")          # 图片框架扩展到整个可用空间
+        
+        # 移除窗口装饰（标题栏、边框等）
+        self.root.overrideredirect(True)
+        
+        # 设置窗口为全屏模式，但保持当前大小
+        width = self.root.winfo_width()
+        height = self.root.winfo_height()
+        x = self.root.winfo_x()
+        y = self.root.winfo_y()
+        
+        # 重新设置窗口位置和大小，确保没有边框
+        self.root.geometry(f"{width}x{height}+{x}+{y}")
+        
+        # 更新按钮文本
+        self.hide_window_button.config(text="Window Hidden", state=tk.DISABLED)
+        
+        # 绑定图片点击事件来恢复窗口
+        self.image_label.bind("<Button-1>", self.restore_window)
+        
+        # 设置窗口始终置顶，以便用户能够点击图片恢复
+        self.root.attributes("-topmost", True)
+        
+        # 强制刷新UI布局
+        self.root.update_idletasks()
+        
+        print("Window hidden. Click on the image to restore.")
+    
+    def restore_window(self, event=None):
+        """恢复窗口显示"""
+        # 恢复窗口状态
+        self.window_hidden = False
+        
+        # 恢复窗口装饰
+        self.root.overrideredirect(False)
+        
+        # 恢复窗口几何设置
+        if hasattr(self, 'saved_geometry') and self.saved_geometry:
+            self.root.geometry(self.saved_geometry)
+        
+        # 为了确保正确的布局顺序，先移除所有组件，然后按正确顺序重新添加
+        self.top_toolbar.pack_forget()
+        self.main_frame.pack_forget()
+        
+        # 重新显示顶栏，确保在顶部
+        self.top_toolbar.pack(fill=tk.X, side=tk.TOP)
+        
+        # 重新显示主框架
+        self.main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 恢复UI可见状态
+        if hasattr(self, 'saved_ui_visible'):
+            if self.saved_ui_visible:
+                # 如果UI原本是可见的，显示控制面板
+                self.control_frame.grid()
+                self.toggle_ui_button.config(text="Hide UI")
+                # 恢复网格配置
+                self.main_frame.columnconfigure(0, weight=1)  # 图片区域占据剩余空间
+                self.main_frame.columnconfigure(1, weight=0)  # 控制面板保持固定宽度
+            else:
+                # 如果UI原本是隐藏的，保持控制面板隐藏
+                self.control_frame.grid_remove()
+                self.toggle_ui_button.config(text="Show UI")
+                # 调整网格配置，让图片区域占据全部空间
+                self.main_frame.columnconfigure(0, weight=1)  # 图片区域占据所有空间
+                self.main_frame.columnconfigure(1, weight=0)  # 控制面板不占用空间
+        
+        # 更新按钮文本和状态
+        self.hide_window_button.config(text="Hide Window", state=tk.NORMAL)
+        
+        # 移除图片点击事件绑定
+        self.image_label.unbind("<Button-1>")
+        
+        # 取消窗口置顶
+        self.root.attributes("-topmost", False)
+        
+        # 强制刷新UI
+        self.root.update_idletasks()
+        
+        # 延迟重新应用居中布局，确保布局完全更新
+        self.root.after(50, self._ensure_center_after_layout_change)
+        
+        print("Window restored.")
     
     def trigger_resize(self):
         """触发图片重新缩放（用于UI布局变化时）"""
